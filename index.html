@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WhatsApp Ban Checker</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #0b141a; color: #e9edef; min-height: 100vh;
+    display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .card { background: #111b21; border-radius: 16px; padding: 28px; max-width: 480px;
+    width: 100%; box-shadow: 0 4px 24px rgba(0,0,0,0.4); border: 1px solid #222d34; }
+  h1 { font-size: 22px; margin-bottom: 8px; color: #25d366; }
+  .sub { font-size: 13px; color: #8696a0; margin-bottom: 20px; }
+  label { display: block; font-size: 12px; color: #8696a0; margin-bottom: 6px;
+    text-transform: uppercase; letter-spacing: 0.5px; }
+  .row { display: flex; gap: 8px; margin-bottom: 14px; }
+  select, input { background: #202c33; color: #e9edef; border: 1px solid #2a3942;
+    border-radius: 8px; padding: 12px; font-size: 15px; outline: none; }
+  input { flex: 1; }
+  input:focus, select:focus { border-color: #25d366; }
+  button { width: 100%; background: #25d366; color: #0b141a; border: none;
+    border-radius: 8px; padding: 14px; font-size: 15px; font-weight: 600;
+    cursor: pointer; transition: background 0.2s; }
+  button:hover { background: #1ebe5b; }
+  button:disabled { background: #2a3942; color: #8696a0; cursor: wait; }
+  .result { margin-top: 18px; padding: 16px; border-radius: 8px; font-size: 14px;
+    line-height: 1.6; display: none; }
+  .result.show { display: block; }
+  .result.registered { background: rgba(37,211,102,0.1); border: 1px solid #25d366; color: #25d366; }
+  .result.banned { background: rgba(234,67,53,0.1); border: 1px solid #ea4335; color: #ea4335; }
+  .result.error { background: rgba(251,191,36,0.1); border: 1px solid #fbbf24; color: #fbbf24; }
+  .result strong { display: block; margin-bottom: 4px; font-size: 15px; }
+  .warn { font-size: 11px; color: #fbbf24; margin-top: 16px; line-height: 1.5;
+    padding: 10px; background: rgba(251,191,36,0.08); border-radius: 6px;
+    border: 1px solid rgba(251,191,36,0.3); }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>WhatsApp Ban Checker</h1>
+  <p class="sub">Check if a number is registered or banned on WhatsApp</p>
+
+  <label>Country Code + Number</label>
+  <div class="row">
+    <select id="cc">
+      <option value="94">🇱🇰 +94</option>
+      <option value="91">🇮🇳 +91</option>
+      <option value="1">🇺🇸 +1</option>
+      <option value="44">🇬🇧 +44</option>
+      <option value="971">🇦🇪 +971</option>
+      <option value="60">🇲🇾 +60</option>
+      <option value="65">🇸🇬 +65</option>
+    </select>
+    <input id="num" type="tel" placeholder="771234567" autocomplete="off">
+  </div>
+
+  <label>Meta API Token (Cloud API)</label>
+  <input id="token" type="password" placeholder="EAAG..." autocomplete="off" style="width:100%;margin-bottom:14px">
+
+  <label>Phone Number ID</label>
+  <input id="phoneid" type="text" placeholder="1234567890..." autocomplete="off" style="width:100%;margin-bottom:16px">
+
+  <button id="go" onclick="check()">Check Number</button>
+
+  <div id="out" class="result"></div>
+
+  <p class="warn">
+    ⚠️ Token browser එකේ තියෙන නිසා public repo එකේ expose වෙන්න පුළුවන්. Personal use only. Netlify option එක secure.
+  </p>
+</div>
+
+<script>
+const API_VERSION = 'v20.0';
+
+async function check() {
+  const cc = document.getElementById('cc').value;
+  const raw = document.getElementById('num').value.replace(/\D/g, '');
+  const token = document.getElementById('token').value.trim();
+  const phoneId = document.getElementById('phoneid').value.trim();
+  const btn = document.getElementById('go');
+  const out = document.getElementById('out');
+
+  out.className = 'result';
+  out.style.display = 'none';
+
+  if (!raw) return show(out, 'error', 'Missing number', 'Enter a phone number first.');
+  if (!token) return show(out, 'error', 'Missing token', 'Paste Meta Cloud API token.');
+  if (!phoneId) return show(out, 'error', 'Missing phone id', 'Paste Phone Number ID from Meta dashboard.');
+
+  const full = cc + raw;
+  btn.disabled = true;
+  btn.textContent = 'Checking...';
+
+  try {
+    const url = `https://graph.facebook.com/${API_VERSION}/${phoneId}/contacts?wa_id=${full}`;
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    const data = await res.json();
+
+    if (!res.ok) {
+      return show(out, 'error', 'API Error', data.error?.message || `http ${res.status}`);
+    }
+
+    const registered = Array.isArray(data.data) && data.data.length > 0;
+    if (registered) {
+      show(out, 'registered', `✅ +${full} is on WhatsApp`, 'Registered and active. Not banned.');
+    } else {
+      show(out, 'banned', `❌ +${full} not found`, 'Banned, deleted, or never signed up.');
+    }
+  } catch (e) {
+    show(out, 'error', 'Network error', e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Check Number';
+  }
+}
+
+function show(el, cls, title, body) {
+  el.className = 'result show ' + cls;
+  el.innerHTML = `<strong>${title}</strong>${body}`;
+}
+</script>
+</body>
+</html> 
